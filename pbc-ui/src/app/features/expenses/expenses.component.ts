@@ -1,5 +1,6 @@
 import { Component, OnInit, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { forkJoin } from 'rxjs';
 import { FormsModule, ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
 import { MatCardModule } from '@angular/material/card';
 import { MatTableModule } from '@angular/material/table';
@@ -379,6 +380,17 @@ import { Expense, Tournament } from '../../models/models';
             </button>
             @if (expandedKey === g.key) {
               <div class="border-t">
+                @if (auth.isManager() && g.key === 'none' && g.rows.length > 0) {
+                  <div class="flex flex-wrap items-center gap-3 px-4 pt-3 justify-end">
+                    <span class="text-sm text-gray-600">Move all {{g.rows.length}} record(s) to:</span>
+                    <select class="border rounded px-2 py-1 text-sm" [(ngModel)]="moveTargetId">
+                      @for (t of tournaments; track t.id) { <option [ngValue]="t.id">{{t.name}}</option> }
+                    </select>
+                    <button mat-flat-button color="primary" [disabled]="moving || !moveTargetId" (click)="moveAllUnassigned(g.rows)">
+                      <mat-icon>drive_file_move</mat-icon> {{ moving ? 'Moving...' : 'Move' }}
+                    </button>
+                  </div>
+                }
                 @if (auth.isManager() && g.key !== 'none') {
                   <div class="flex justify-end px-4 pt-3">
                     <button mat-flat-button color="primary" (click)="openAddForm(+g.key)">
@@ -484,6 +496,37 @@ export class ExpensesComponent implements OnInit {
     this.groups = all;
   }
 
+  moveTargetId: number | null = null;
+  moving = false;
+
+  moveAllUnassigned(rows: Expense[]) {
+    const target = this.tournaments.find(t => t.id === this.moveTargetId);
+    if (!target || rows.length === 0) return;
+    if (!confirm(`Move ${rows.length} expense(s) to "${target.name}"?`)) return;
+    this.moving = true;
+    const calls = rows.map(e => this.api.updateExpense(e.id, {
+      description: e.description,
+      category: e.category,
+      amount: e.amount,
+      date: e.date.slice(0, 10),
+      notes: e.notes ?? '',
+      tournamentId: target.id
+    }));
+    forkJoin(calls).subscribe({
+      next: () => {
+        this.moving = false;
+        this.snack.open(`${rows.length} expense(s) moved to ${target.name}`, '', { duration: 3000 });
+        this.expandedKey = String(target.id);
+        this.load();
+      },
+      error: () => {
+        this.moving = false;
+        this.snack.open('Some expenses could not be moved', 'Close', { duration: 4000 });
+        this.load();
+      }
+    });
+  }
+
   toggle(key: string) {
     this.expandedKey = this.expandedKey === key ? null : key;
   }
@@ -541,6 +584,7 @@ export class ExpensesComponent implements OnInit {
       next: t => {
         // newest first so the latest tournament is the easiest to pick
         this.tournaments = [...t].sort((a, b) => b.startDate.localeCompare(a.startDate));
+        this.moveTargetId = this.tournaments.find(x => /freedom trophy/i.test(x.name))?.id ?? this.tournaments[0]?.id ?? null;
         this.rebuild();
         this.cdr.detectChanges();
       }
