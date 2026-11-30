@@ -456,7 +456,13 @@ export class ExpensesComponent implements OnInit {
   groups: { key: string; name: string; rows: Expense[]; total: number }[] = [];
 
   tournamentKey(e: Expense): string {
-    return e.tournamentId != null ? String(e.tournamentId) : 'none';
+    if (e.tournamentId != null) return String(e.tournamentId);
+    // older API versions only send the name: match it to a known tournament
+    if (e.tournamentName) {
+      const t = this.tournaments.find(x => x.name === e.tournamentName);
+      if (t) return String(t.id);
+    }
+    return 'none';
   }
 
   rebuild() {
@@ -471,7 +477,7 @@ export class ExpensesComponent implements OnInit {
     const extra = new Map<string, { key: string; name: string; rows: Expense[]; total: number }>();
     for (const e of others) {
       const key = this.tournamentKey(e);
-      const g = extra.get(key) ?? { key, name: e.tournamentName ?? 'No tournament', rows: [], total: 0 };
+      const g = extra.get(key) ?? { key, name: key === 'none' ? 'No tournament' : (e.tournamentName ?? 'Other tournament'), rows: [], total: 0 };
       g.rows.push(e);
       extra.set(key, g);
     }
@@ -594,7 +600,7 @@ export class ExpensesComponent implements OnInit {
     this.editingId = e.id;
     this.form.setValue({
       description: e.description,
-      tournamentId: e.tournamentId ?? null,
+      tournamentId: this.tournamentKey(e) === 'none' ? null : Number(this.tournamentKey(e)),
       category: e.category,
       amount: e.amount,
       date: e.date.slice(0, 10),
