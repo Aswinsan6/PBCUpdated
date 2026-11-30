@@ -37,8 +37,8 @@ import { Expense, Tournament } from '../../models/models';
             </button>
           }
           @if (auth.isManager()) {
-            <button mat-flat-button color="primary" (click)="openAddForm()">
-              <mat-icon>add</mat-icon> Add Expense
+            <button mat-flat-button color="primary" (click)="openTournamentForm()">
+              <mat-icon>add</mat-icon> Add Tournament
             </button>
           }
         </div>
@@ -53,6 +53,37 @@ import { Expense, Tournament } from '../../models/models';
             <p class="text-sm text-orange-700">If you paid for something out-of-pocket, click <strong>Submit Claim</strong>. Your claim will be reviewed and approved by the manager.</p>
           </div>
         </div>
+      }
+
+      <!-- Add Tournament Form (Manager only) -->
+      @if (showTournamentForm && auth.isManager()) {
+        <mat-card class="p-4">
+          <h3 class="font-semibold mb-3 text-gray-700">New Tournament</h3>
+          <form [formGroup]="tournamentForm" (ngSubmit)="saveTournament()" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <mat-form-field appearance="outline" class="col-span-full sm:col-span-2">
+              <mat-label>Tournament name *</mat-label>
+              <input matInput formControlName="name">
+            </mat-form-field>
+            <mat-form-field appearance="outline">
+              <mat-label>Start date *</mat-label>
+              <input matInput type="date" formControlName="startDate">
+            </mat-form-field>
+            <mat-form-field appearance="outline">
+              <mat-label>End date *</mat-label>
+              <input matInput type="date" formControlName="endDate">
+            </mat-form-field>
+            <mat-form-field appearance="outline" class="col-span-full sm:col-span-2">
+              <mat-label>Venue</mat-label>
+              <input matInput formControlName="venue">
+            </mat-form-field>
+            <div class="flex gap-2 items-center col-span-full">
+              <button mat-flat-button color="primary" type="submit" [disabled]="tournamentForm.invalid">
+                <mat-icon>save</mat-icon> Save Tournament
+              </button>
+              <button mat-stroked-button type="button" (click)="showTournamentForm=false">Cancel</button>
+            </div>
+          </form>
+        </mat-card>
       }
 
       <!-- Add / Edit Form (Manager only) -->
@@ -350,6 +381,13 @@ import { Expense, Tournament } from '../../models/models';
             </button>
             @if (expandedKey === g.key) {
               <div class="border-t">
+                @if (auth.isManager() && g.key !== 'none') {
+                  <div class="flex justify-end px-4 pt-3">
+                    <button mat-flat-button color="primary" (click)="openAddForm(+g.key)">
+                      <mat-icon>add</mat-icon> Add Expense
+                    </button>
+                  </div>
+                }
                 @if (g.rows.length === 0) {
                   <p class="text-center py-6 text-gray-400">No expenses for this tournament yet.</p>
                 } @else {
@@ -400,6 +438,8 @@ export class ExpensesComponent implements OnInit {
   rejectNote = '';
   activeTab: 'all' | 'claims' = 'all';
   expandedKey: string | null = null;
+  showTournamentForm = false;
+  tournamentForm!: ReturnType<FormBuilder['group']>;
   tournaments: Tournament[] = [];
 
   categories = ['CourtRent','Travel','Food','Hotel','Jersey','Basketballs','Referee','Medical','Miscellaneous'];
@@ -467,6 +507,12 @@ export class ExpensesComponent implements OnInit {
     private snack: MatSnackBar,
     private cdr: ChangeDetectorRef
   ) {
+    this.tournamentForm = this.fb.group({
+      name: ['', Validators.required],
+      venue: [''],
+      startDate: ['', Validators.required],
+      endDate: ['', Validators.required]
+    });
     this.form = this.fb.group({
       description: ['', Validators.required],
       tournamentId: [null as number | null],
@@ -505,13 +551,36 @@ export class ExpensesComponent implements OnInit {
     });
   }
 
-  openAddForm() {
+  openTournamentForm() {
+    this.tournamentForm.reset({ name: '', venue: '', startDate: new Date().toISOString().split('T')[0], endDate: new Date().toISOString().split('T')[0] });
+    this.showTournamentForm = true;
+    this.showForm = false;
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  saveTournament() {
+    this.api.createTournament(this.tournamentForm.value).subscribe({
+      next: t => {
+        this.snack.open('Tournament added!', '', { duration: 2000 });
+        this.showTournamentForm = false;
+        this.api.getTournaments().subscribe(list => {
+          this.tournaments = [...list].sort((a, b) => b.startDate.localeCompare(a.startDate));
+          this.expandedKey = String(t.id);
+          this.rebuild();
+          this.cdr.detectChanges();
+        });
+      },
+      error: () => this.snack.open('Error adding tournament', 'Close', { duration: 3000 })
+    });
+  }
+
+  openAddForm(tournamentId?: number) {
     this.editingId = null;
     // default to the tournament currently being viewed (or the latest one)
-    const sel = Number(this.expandedKey);
-    const defaultTournament = this.expandedKey && !isNaN(sel) ? sel : (this.tournaments[0]?.id ?? null);
-    this.form.reset({ category: 'Miscellaneous', tournamentId: defaultTournament, date: new Date().toISOString().split('T')[0] });
+    this.form.reset({ category: 'Miscellaneous', tournamentId: tournamentId ?? null, date: new Date().toISOString().split('T')[0] });
     this.showForm = true;
+    this.showTournamentForm = false;
+    window.scrollTo({ top: 0, behavior: 'smooth' });
     this.showClaimForm = false;
   }
 
