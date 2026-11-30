@@ -6,7 +6,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatMenuModule } from '@angular/material/menu';
 import { AuthService } from '../core/auth.service';
 
-interface NavItem { label: string; icon: string; route: string; }
+interface NavItem { label: string; icon: string; route: string; roles?: string[]; }
 
 @Component({
   selector: 'app-shell',
@@ -51,11 +51,11 @@ interface NavItem { label: string; icon: string; route: string; }
     <!-- Sidebar -->
     <nav class="sidebar" [class.hidden-mobile]="isMobile() && !sidebarOpen()">
       <!-- Logo -->
-      <div style="display:flex;align-items:center;gap:12px;padding:16px;border-bottom:1px solid #374151;flex-shrink:0">
-        <div style="width:40px;height:40px;border-radius:50%;background:#f97316;display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0">🏀</div>
+      <div style="display:flex;align-items:center;gap:12px;padding:14px 16px;border-bottom:1px solid #374151;flex-shrink:0">
+        <img src="assets/images/Logopbc.jpeg" alt="PBC" style="width:42px;height:42px;flex-shrink:0;object-fit:contain;filter:drop-shadow(0 2px 4px rgba(0,0,0,0.5))">
         <div>
-          <div style="font-weight:700;font-size:14px">PBC</div>
-          <div style="color:#9ca3af;font-size:11px">Pollachi Basketball</div>
+          <div style="font-weight:700;font-size:15px;color:white">PBC</div>
+          <div style="color:#f5c842;font-size:10px;font-weight:600;letter-spacing:1px">PLAY · UNITE · RISE</div>
         </div>
       </div>
 
@@ -93,7 +93,10 @@ interface NavItem { label: string; icon: string; route: string; }
         <button mat-icon-button (click)="sidebarOpen.set(!sidebarOpen())" style="margin-right:8px">
           <mat-icon>menu</mat-icon>
         </button>
-        <span style="font-weight:600;color:#374151;flex:1;font-size:15px">🏀 PBC Management System</span>
+        <span style="font-weight:600;color:#374151;flex:1;font-size:15px;display:flex;align-items:center;gap:8px">
+          <img src="assets/images/Logopbc.jpeg" alt="PBC" style="width:28px;height:28px;object-fit:contain">
+          PBC Management System
+        </span>
         <span style="font-size:13px;color:#6b7280">{{auth.user()?.fullName}}</span>
       </div>
 
@@ -108,19 +111,24 @@ export class ShellComponent {
   isMobile = signal(window.innerWidth < 768);
   sidebarOpen = signal(window.innerWidth >= 768);
 
-  navItems: NavItem[] = [
+  private allNavItems: NavItem[] = [
     { label: 'Dashboard',   icon: 'dashboard',        route: '/dashboard' },
     { label: 'Players',     icon: 'people',            route: '/players' },
-    { label: 'Attendance',  icon: 'check_circle',      route: '/attendance' },
-    { label: 'Fees',        icon: 'payments',          route: '/fees' },
-    { label: 'Expenses',    icon: 'receipt_long',      route: '/expenses' },
+    { label: 'Attendance',  icon: 'check_circle',      route: '/attendance',  roles: ['Admin','Coach','Manager'] },
+    { label: 'Fees',        icon: 'payments',          route: '/fees',        roles: ['Admin','Coach','Manager'] },
+    { label: 'Expenses',    icon: 'receipt_long',      route: '/expenses',    roles: ['Admin','Coach','Manager','Player'] },
     { label: 'Tournaments', icon: 'emoji_events',      route: '/tournaments' },
     { label: 'Matches',     icon: 'sports_basketball', route: '/matches' },
     { label: 'Jerseys',     icon: 'checkroom',         route: '/jerseys' },
-    { label: 'Equipment',   icon: 'sports',            route: '/equipment' },
-    { label: 'Sponsors',    icon: 'handshake',         route: '/sponsors' },
-    { label: 'Reports',     icon: 'assessment',        route: '/reports' },
+    { label: 'Equipment',   icon: 'sports',            route: '/equipment',   roles: ['Admin','Coach','Manager'] },
+    { label: 'Sponsors',    icon: 'handshake',         route: '/sponsors',    roles: ['Admin','Coach','Manager'] },
+    { label: 'Reports',     icon: 'assessment',        route: '/reports',     roles: ['Admin','Coach','Manager'] },
   ];
+
+  get navItems(): NavItem[] {
+    const role = this.auth.role();
+    return this.allNavItems.filter(item => !item.roles || item.roles.includes(role));
+  }
 
   constructor(public auth: AuthService) {}
 

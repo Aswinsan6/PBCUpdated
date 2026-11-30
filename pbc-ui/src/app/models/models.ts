@@ -58,8 +58,10 @@ export interface FeeSummary {
 // ── Expense ────────────────────────────────────────────────────────────────────
 export interface Expense {
   id: number; description: string; category: string; amount: number;
-  date: string; notes?: string; billUrl?: string;
-  tournamentName?: string; createdByName?: string; createdAt: string;
+  date: string; notes?: string; billUrl?: string; billUrls?: string[];
+  tournamentId?: number; tournamentName?: string; createdByName?: string; createdAt: string;
+  isPlayerClaim: boolean; claimStatus: string; claimNotes?: string;
+  approvedByName?: string; approvedAt?: string;
 }
 
 // ── Tournament ─────────────────────────────────────────────────────────────────
@@ -73,7 +75,8 @@ export interface Fixture {
   id: number; tournamentId: number; tournamentName: string;
   opponent: string; matchDate: string; matchTime?: string;
   venue?: string; ourScore?: number; opponentScore?: number;
-  isWon?: boolean; notes?: string;
+  isWon?: boolean; bestPlayerId?: number; bestPlayerName?: string;
+  youTubeUrl?: string; notes?: string;
 }
 
 // ── Match ──────────────────────────────────────────────────────────────────────

@@ -34,8 +34,36 @@ public class ExpensesController(IExpenseService expenseService) : ControllerBase
             ApiResponse<ExpenseResponse>.Ok(expense, "Expense recorded successfully."));
     }
 
-    [HttpPost("{id:int}/bill")]
+    [HttpPut("{id:int}")]
     [Authorize(Roles = "Admin,Manager")]
+    public async Task<IActionResult> Update(int id, [FromBody] UpdateExpenseRequest request)
+    {
+        var expense = await expenseService.UpdateAsync(id, request);
+        return expense != null
+            ? Ok(ApiResponse<ExpenseResponse>.Ok(expense, "Expense updated successfully."))
+            : NotFound(ApiResponse<string>.Fail("Expense not found."));
+    }
+
+    [HttpPost("claim")]
+    public async Task<IActionResult> Claim([FromBody] ClaimExpenseRequest request)
+    {
+        var expense = await expenseService.ClaimAsync(request, User.GetUserId());
+        return CreatedAtAction(nameof(GetAll),
+            ApiResponse<ExpenseResponse>.Ok(expense, "Expense claim submitted successfully."));
+    }
+
+    [HttpPut("{id:int}/claim-status")]
+    [Authorize(Roles = "Admin,Manager")]
+    public async Task<IActionResult> UpdateClaimStatus(int id, [FromBody] UpdateClaimStatusRequest request)
+    {
+        var expense = await expenseService.UpdateClaimStatusAsync(id, request, User.GetUserId());
+        return expense != null
+            ? Ok(ApiResponse<ExpenseResponse>.Ok(expense, "Claim status updated."))
+            : NotFound(ApiResponse<string>.Fail("Claim not found."));
+    }
+
+    [HttpPost("{id:int}/bill")]
+    [Authorize(Roles = "Admin,Manager,Player")]
     public async Task<IActionResult> UploadBill(int id, IFormFile bill)
     {
         if (bill.Length == 0)

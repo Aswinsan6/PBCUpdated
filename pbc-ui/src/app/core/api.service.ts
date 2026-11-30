@@ -79,6 +79,9 @@ export class ApiService {
   // Expenses
   getExpenses = (from?: string, to?: string) => this.get<Expense[]>('/expenses', { from, to });
   createExpense = (body: any) => this.post<Expense>('/expenses', body);
+  updateExpense = (id: number, body: any) => this.put<Expense>(`/expenses/${id}`, body);
+  claimExpense = (body: any) => this.post<Expense>('/expenses/claim', body);
+  updateClaimStatus = (id: number, body: any) => this.put<Expense>(`/expenses/${id}/claim-status`, body);
   uploadBill(id: number, file: File): Observable<any> {
     const fd = new FormData(); fd.append('bill', file);
     return this.http.post<ApiResponse<any>>(`${this.base}/expenses/${id}/bill`, fd).pipe(map(r => r.data));
@@ -92,6 +95,7 @@ export class ApiService {
   deleteTournament = (id: number) => this.delete<any>(`/tournaments/${id}`);
   addFixture = (body: any) => this.post<Fixture>('/tournaments/fixtures', body);
   updateFixtureResult = (id: number, body: any) => this.put<Fixture>(`/tournaments/fixtures/${id}/result`, body);
+  getFixtures = (tournamentId: number) => this.get<Fixture[]>(`/tournaments/${tournamentId}/fixtures`);
 
   // Matches
   getMatches = () => this.get<Match[]>('/matches');
@@ -119,4 +123,8 @@ export class ApiService {
   getReports = () => this.get<Report[]>('/reports');
   generateReport = (body: any) => this.post<Report>('/reports/generate', body);
   downloadReport = (id: number) => this.http.get(`${this.base}/reports/${id}/download`, { responseType: 'blob' });
+
+  // Public self-registration
+  registerPlayer = (body: { fullName: string; email: string; password: string }) =>
+    this.post<any>('/auth/register-player', body);
 }

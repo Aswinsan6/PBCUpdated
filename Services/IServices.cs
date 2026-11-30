@@ -7,6 +7,7 @@ public interface IAuthService
 {
     Task<AuthResponse?> LoginAsync(LoginRequest request);
     Task<AuthResponse?> RegisterAsync(RegisterRequest request);
+    Task<AuthResponse?> RegisterPlayerAsync(PlayerSelfRegisterRequest request);
     Task<AuthResponse?> RefreshTokenAsync(RefreshTokenRequest request);
     Task<bool> ForgotPasswordAsync(string email);
     Task<bool> ResetPasswordAsync(ResetPasswordRequest request);
@@ -46,6 +47,9 @@ public interface IExpenseService
 {
     Task<List<ExpenseResponse>> GetAllAsync(DateOnly? from = null, DateOnly? to = null);
     Task<ExpenseResponse> CreateAsync(CreateExpenseRequest request, string userId);
+    Task<ExpenseResponse?> UpdateAsync(int id, UpdateExpenseRequest request);
+    Task<ExpenseResponse> ClaimAsync(ClaimExpenseRequest request, string userId);
+    Task<ExpenseResponse?> UpdateClaimStatusAsync(int id, UpdateClaimStatusRequest request, string approverUserId);
     Task<bool> UploadBillAsync(int id, IFormFile bill);
     Task<ExpenseSummaryResponse> GetSummaryAsync(int year);
 }
@@ -59,6 +63,7 @@ public interface ITournamentService
     Task<bool> DeleteAsync(int id);
     Task<FixtureResponse> AddFixtureAsync(CreateFixtureRequest request);
     Task<FixtureResponse?> UpdateFixtureResultAsync(int fixtureId, UpdateFixtureResultRequest request);
+    Task<List<FixtureResponse>> GetFixturesByTournamentAsync(int tournamentId);
 }
 
 public interface IMatchService

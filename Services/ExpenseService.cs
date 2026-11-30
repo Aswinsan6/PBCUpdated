@@ -15,25 +15,15 @@ public class ExpenseService(
         var query = db.Expenses
             .Include(e => e.Tournament)
             .Include(e => e.CreatedBy)
+            .Include(e => e.ApprovedBy)
+            .Include(e => e.Bills)
             .AsQueryable();
 
         if (from.HasValue) query = query.Where(e => e.Date >= from.Value);
         if (to.HasValue) query = query.Where(e => e.Date <= to.Value);
 
-        return await query.OrderByDescending(e => e.Date)
-            .Select(e => new ExpenseResponse
-            {
-                Id = e.Id,
-                Description = e.Description,
-                Category = e.Category.ToString(),
-                Amount = e.Amount,
-                Date = e.Date,
-                Notes = e.Notes,
-                BillUrl = e.BillPath != null ? $"/uploads/bills/{e.Id}/{e.BillPath}" : null,
-                TournamentName = e.Tournament != null ? e.Tournament.Name : null,
-                CreatedByName = e.CreatedBy != null ? e.CreatedBy.FullName : null,
-                CreatedAt = e.CreatedAt
-            }).ToListAsync();
+        var list = await query.OrderByDescending(e => e.Date).ToListAsync();
+        return list.Select(ToResponse).ToList();
     }
 
     public async Task<ExpenseResponse> CreateAsync(CreateExpenseRequest request, string userId)
@@ -55,17 +45,69 @@ public class ExpenseService(
         if (expense.TournamentId.HasValue)
             await db.Entry(expense).Reference(e => e.Tournament).LoadAsync();
 
-        return new ExpenseResponse
+        return ToResponse(expense);
+    }
+
+    public async Task<ExpenseResponse?> UpdateAsync(int id, UpdateExpenseRequest request)
+    {
+        var expense = await db.Expenses
+            .Include(e => e.Tournament)
+            .Include(e => e.CreatedBy)
+            .FirstOrDefaultAsync(e => e.Id == id);
+        if (expense == null) return null;
+
+        expense.Description = request.Description;
+        expense.Category = request.Category;
+        expense.Amount = request.Amount;
+        expense.Date = request.Date;
+        expense.Notes = request.Notes;
+        expense.TournamentId = request.TournamentId;
+
+        await db.SaveChangesAsync();
+        await db.Entry(expense).Collection(e => e.Bills).LoadAsync();
+        return ToResponse(expense);
+    }
+
+    public async Task<ExpenseResponse> ClaimAsync(ClaimExpenseRequest request, string userId)
+    {
+        var expense = new Expense
         {
-            Id = expense.Id,
-            Description = expense.Description,
-            Category = expense.Category.ToString(),
-            Amount = expense.Amount,
-            Date = expense.Date,
-            Notes = expense.Notes,
-            TournamentName = expense.Tournament?.Name,
-            CreatedAt = expense.CreatedAt
+            Description = request.Description,
+            Category = request.Category,
+            Amount = request.Amount,
+            Date = request.Date,
+            Notes = request.Notes,
+            TournamentId = request.TournamentId,
+            CreatedByUserId = userId,
+            IsPlayerClaim = true,
+            ClaimStatus = ClaimStatus.Pending
         };
+
+        db.Expenses.Add(expense);
+        await db.SaveChangesAsync();
+
+        await db.Entry(expense).Reference(e => e.CreatedBy).LoadAsync();
+
+        return ToResponse(expense);
+    }
+
+    public async Task<ExpenseResponse?> UpdateClaimStatusAsync(int id, UpdateClaimStatusRequest request, string approverUserId)
+    {
+        var expense = await db.Expenses
+            .Include(e => e.CreatedBy)
+            .Include(e => e.ApprovedBy)
+            .FirstOrDefaultAsync(e => e.Id == id && e.IsPlayerClaim);
+        if (expense == null) return null;
+
+        expense.ClaimStatus = request.Status;
+        expense.ClaimNotes = request.ClaimNotes;
+        expense.ApprovedByUserId = approverUserId;
+        expense.ApprovedAt = DateTime.UtcNow;
+
+        await db.SaveChangesAsync();
+        await db.Entry(expense).Reference(e => e.ApprovedBy).LoadAsync();
+        await db.Entry(expense).Collection(e => e.Bills).LoadAsync();
+        return ToResponse(expense);
     }
 
     public async Task<bool> UploadBillAsync(int id, IFormFile bill)
@@ -81,13 +123,48 @@ public class ExpenseService(
         await using var stream = File.Create(filePath);
         await bill.CopyToAsync(stream);
 
-        expense.BillPath = fileName;
         var driveId = await driveService.UploadFileAsync(filePath, fileName, bill.ContentType, "Bills");
+
+        // Add to multi-bill table
+        db.ExpenseBills.Add(new ExpenseBill
+        {
+            ExpenseId = id,
+            FileName = bill.FileName,
+            DriveId = driveId,
+            UploadedAt = DateTime.UtcNow
+        });
+
+        // Keep legacy single-bill fields for backward compat
+        expense.BillPath = fileName;
         expense.BillDriveId = driveId;
 
         await db.SaveChangesAsync();
         return true;
     }
+
+    private static ExpenseResponse ToResponse(Expense e) => new()
+    {
+        Id = e.Id,
+        Description = e.Description,
+        Category = e.Category.ToString(),
+        Amount = e.Amount,
+        Date = e.Date,
+        Notes = e.Notes,
+        BillUrl = e.BillDriveId != null ? $"https://drive.google.com/file/d/{e.BillDriveId}/view" : null,
+        BillUrls = e.Bills
+            .Where(b => b.DriveId != null)
+            .Select(b => $"https://drive.google.com/file/d/{b.DriveId}/view")
+            .ToList(),
+        TournamentId = e.TournamentId,
+        TournamentName = e.Tournament?.Name,
+        CreatedByName = e.CreatedBy?.FullName,
+        CreatedAt = e.CreatedAt,
+        IsPlayerClaim = e.IsPlayerClaim,
+        ClaimStatus = e.ClaimStatus.ToString(),
+        ClaimNotes = e.ClaimNotes,
+        ApprovedByName = e.ApprovedBy?.FullName,
+        ApprovedAt = e.ApprovedAt
+    };
 
     public async Task<ExpenseSummaryResponse> GetSummaryAsync(int year)
     {

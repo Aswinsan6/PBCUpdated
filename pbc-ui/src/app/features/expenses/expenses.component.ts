@@ -10,32 +10,66 @@ import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { MatTooltipModule } from '@angular/material/tooltip';
+import { MatChipsModule } from '@angular/material/chips';
+import { MatBadgeModule } from '@angular/material/badge';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
-import { Expense } from '../../models/models';
+import { Expense, Tournament } from '../../models/models';
 
 @Component({
   selector: 'app-expenses',
   standalone: true,
   imports: [CommonModule, FormsModule, ReactiveFormsModule, MatCardModule, MatTableModule,
     MatButtonModule, MatIconModule, MatFormFieldModule, MatInputModule,
-    MatSelectModule, MatSnackBarModule, MatProgressSpinnerModule],
+    MatSelectModule, MatSnackBarModule, MatProgressSpinnerModule, MatTooltipModule,
+    MatChipsModule, MatBadgeModule],
   template: `
     <div class="space-y-4">
+
+      <!-- Header -->
       <div class="flex justify-between items-center flex-wrap gap-3">
         <h1 class="text-2xl font-bold text-gray-800">Expenses</h1>
-        @if (auth.isManager()) {
-          <button mat-flat-button color="primary" (click)="showForm=!showForm"><mat-icon>add</mat-icon> Add Expense</button>
-        }
+        <div class="flex gap-2">
+          @if (auth.isPlayer()) {
+            <button mat-flat-button color="warn" (click)="openClaimForm()">
+              <mat-icon>receipt_long</mat-icon> Submit Claim
+            </button>
+          }
+          @if (auth.isManager()) {
+            <button mat-flat-button color="primary" (click)="openAddForm()">
+              <mat-icon>add</mat-icon> Add Expense
+            </button>
+          }
+        </div>
       </div>
 
+      <!-- Player Claim Info Banner -->
+      @if (auth.isPlayer()) {
+        <div class="bg-orange-50 border border-orange-200 rounded-lg p-4 flex gap-3 items-start">
+          <mat-icon class="text-orange-500 mt-0.5">info</mat-icon>
+          <div>
+            <p class="font-semibold text-orange-800">Submit a reimbursement claim</p>
+            <p class="text-sm text-orange-700">If you paid for something out-of-pocket, click <strong>Submit Claim</strong>. Your claim will be reviewed and approved by the manager.</p>
+          </div>
+        </div>
+      }
+
+      <!-- Add / Edit Form (Manager only) -->
       @if (showForm && auth.isManager()) {
         <mat-card class="p-4">
-          <h3 class="font-semibold mb-3">New Expense</h3>
-          <form [formGroup]="form" (ngSubmit)="submit()" class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <h3 class="font-semibold mb-3 text-gray-700">{{ editingId ? 'Edit Expense' : 'New Expense' }}</h3>
+          <form [formGroup]="form" (ngSubmit)="submit()" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             <mat-form-field appearance="outline" class="col-span-full sm:col-span-2">
               <mat-label>Description *</mat-label>
               <input matInput formControlName="description">
+            </mat-form-field>
+            <mat-form-field appearance="outline">
+              <mat-label>Tournament</mat-label>
+              <mat-select formControlName="tournamentId">
+                <mat-option [value]="null">— None —</mat-option>
+                @for (t of tournaments; track t.id) { <mat-option [value]="t.id">{{t.name}}</mat-option> }
+              </mat-select>
             </mat-form-field>
             <mat-form-field appearance="outline">
               <mat-label>Category</mat-label>
@@ -44,82 +78,533 @@ import { Expense } from '../../models/models';
               </mat-select>
             </mat-form-field>
             <mat-form-field appearance="outline">
-              <mat-label>Amount (₹) *</mat-label>
+              <mat-label>Amount (&#8377;) *</mat-label>
               <input matInput type="number" formControlName="amount">
             </mat-form-field>
             <mat-form-field appearance="outline">
               <mat-label>Date *</mat-label>
               <input matInput type="date" formControlName="date">
             </mat-form-field>
-            <mat-form-field appearance="outline">
+            <mat-form-field appearance="outline" class="col-span-full">
               <mat-label>Notes</mat-label>
-              <input matInput formControlName="notes">
+              <textarea matInput formControlName="notes" rows="2"></textarea>
             </mat-form-field>
             <div class="flex gap-2 items-center col-span-full">
-              <button mat-flat-button color="primary" type="submit" [disabled]="form.invalid">Save</button>
-              <button mat-stroked-button type="button" (click)="showForm=false">Cancel</button>
+              <button mat-flat-button color="primary" type="submit" [disabled]="form.invalid">
+                <mat-icon>save</mat-icon> {{ editingId ? 'Update' : 'Save' }}
+              </button>
+              <button mat-stroked-button type="button" (click)="cancelForm()">Cancel</button>
             </div>
           </form>
         </mat-card>
       }
 
+      <!-- Player Claim Form -->
+      @if (showClaimForm && auth.isPlayer()) {
+        <mat-card class="p-4 border-l-4 border-orange-400">
+          <div class="flex items-center gap-2 mb-3">
+            <mat-icon class="text-orange-500">receipt_long</mat-icon>
+            <h3 class="font-semibold text-gray-700">Submit Expense Claim</h3>
+          </div>
+          <form [formGroup]="claimForm" (ngSubmit)="submitClaim()" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            <mat-form-field appearance="outline" class="col-span-full sm:col-span-2">
+              <mat-label>What did you pay for? *</mat-label>
+              <input matInput formControlName="description" placeholder="e.g. Court booking fee, Travel to Chennai">
+            </mat-form-field>
+            <mat-form-field appearance="outline">
+              <mat-label>Tournament</mat-label>
+              <mat-select formControlName="tournamentId">
+                <mat-option [value]="null">— None —</mat-option>
+                @for (t of tournaments; track t.id) { <mat-option [value]="t.id">{{t.name}}</mat-option> }
+              </mat-select>
+            </mat-form-field>
+            <mat-form-field appearance="outline">
+              <mat-label>Category</mat-label>
+              <mat-select formControlName="category">
+                @for (c of categories; track c) { <mat-option [value]="c">{{c}}</mat-option> }
+              </mat-select>
+            </mat-form-field>
+            <mat-form-field appearance="outline">
+              <mat-label>Amount Paid (&#8377;) *</mat-label>
+              <input matInput type="number" formControlName="amount" placeholder="0">
+            </mat-form-field>
+            <mat-form-field appearance="outline">
+              <mat-label>Date Paid *</mat-label>
+              <input matInput type="date" formControlName="date">
+            </mat-form-field>
+            <mat-form-field appearance="outline" class="col-span-full">
+              <mat-label>Notes / Reason</mat-label>
+              <textarea matInput formControlName="notes" rows="2" placeholder="Add any supporting details for this claim..."></textarea>
+            </mat-form-field>
+            <div class="flex gap-2 items-center col-span-full">
+              <button mat-flat-button color="warn" type="submit" [disabled]="claimForm.invalid">
+                <mat-icon>send</mat-icon> Submit Claim
+              </button>
+              <button mat-stroked-button type="button" (click)="cancelClaimForm()">Cancel</button>
+            </div>
+          </form>
+        </mat-card>
+      }
+
+      <!-- Pending Claims Summary (Manager) -->
+      @if (auth.isManager() && pendingClaimsCount > 0) {
+        <div class="bg-yellow-50 border border-yellow-300 rounded-lg p-3 flex items-center gap-3">
+          <mat-icon class="text-yellow-600">pending_actions</mat-icon>
+          <span class="text-yellow-800 font-medium">{{pendingClaimsCount}} pending claim(s) waiting for your approval</span>
+        </div>
+      }
+
+      <!-- Tabs: All / Claims only -->
+      @if (auth.isManager()) {
+        <div class="flex gap-2">
+          <button mat-stroked-button [color]="activeTab === 'all' ? 'primary' : ''" (click)="activeTab='all'">
+            All Expenses ({{expenses.length}})
+          </button>
+          <button mat-stroked-button [color]="activeTab === 'claims' ? 'warn' : ''" (click)="activeTab='claims'">
+            Claims Only ({{claimsOnly.length}})
+          </button>
+        </div>
+      }
+
+      <!-- Tournament-wise totals (click to filter) -->
+      @if (!loading && expenses.length > 0) {
+        <div class="flex flex-wrap gap-2">
+          <button type="button" (click)="selectedTournament='all'"
+            class="text-left px-3 py-2 rounded-lg border text-sm"
+            [class.bg-blue-600]="selectedTournament==='all'" [class.text-white]="selectedTournament==='all'"
+            [class.bg-white]="selectedTournament!=='all'">
+            <div class="font-semibold">All tournaments</div>
+            <div class="text-xs opacity-80">&#8377;{{grandTotal | number:'1.0-0'}} &middot; {{expenses.length}} record(s)</div>
+          </button>
+          @for (g of tournamentTotals; track g.key) {
+            <button type="button" (click)="selectedTournament=g.key"
+              class="text-left px-3 py-2 rounded-lg border text-sm"
+              [class.bg-purple-600]="selectedTournament===g.key" [class.text-white]="selectedTournament===g.key"
+              [class.bg-white]="selectedTournament!==g.key">
+              <div class="font-semibold">{{g.name}}</div>
+              <div class="text-xs opacity-80">&#8377;{{g.total | number:'1.0-0'}} &middot; {{g.count}} record(s)</div>
+            </button>
+          }
+        </div>
+      }
+
+      <!-- Expenses Table -->
       <mat-card>
         <mat-card-content>
-          @if (loading) { <div class="flex justify-center py-10"><mat-spinner /></div> }
-          @else {
+          @if (loading) {
+            <div class="flex justify-center py-10"><mat-spinner /></div>
+          } @else if (tableData.length === 0) {
+            <div class="text-center py-12 text-gray-400">
+              <mat-icon style="font-size:48px;width:48px;height:48px">receipt_long</mat-icon>
+              <p class="mt-2">{{ auth.isPlayer() ? 'No expenses yet. Submit a claim if you paid out-of-pocket.' : 'No expenses recorded yet.' }}</p>
+            </div>
+          } @else {
             <div class="overflow-x-auto">
-              <table mat-table [dataSource]="expenses" class="w-full">
-                <ng-container matColumnDef="date"><th mat-header-cell *matHeaderCellDef>Date</th><td mat-cell *matCellDef="let e">{{e.date | date:'dd MMM yy'}}</td></ng-container>
-                <ng-container matColumnDef="category"><th mat-header-cell *matHeaderCellDef>Category</th><td mat-cell *matCellDef="let e"><span class="bg-blue-100 text-blue-800 text-xs px-2 py-0.5 rounded">{{e.category}}</span></td></ng-container>
-                <ng-container matColumnDef="desc"><th mat-header-cell *matHeaderCellDef>Description</th><td mat-cell *matCellDef="let e">{{e.description}}</td></ng-container>
-                <ng-container matColumnDef="amount"><th mat-header-cell *matHeaderCellDef>Amount</th><td mat-cell *matCellDef="let e" class="font-bold text-red-600">₹{{e.amount | number:'1.0-0'}}</td></ng-container>
-                <ng-container matColumnDef="bill"><th mat-header-cell *matHeaderCellDef>Bill</th>
+              <table mat-table [dataSource]="tableData" class="w-full min-w-[900px]">
+
+                <!-- Date -->
+                <ng-container matColumnDef="date">
+                  <th mat-header-cell *matHeaderCellDef class="font-semibold">Date</th>
+                  <td mat-cell *matCellDef="let e" class="text-sm text-gray-600 whitespace-nowrap">{{e.date | date:'dd MMM yyyy'}}</td>
+                </ng-container>
+
+                <!-- Category -->
+                <ng-container matColumnDef="category">
+                  <th mat-header-cell *matHeaderCellDef class="font-semibold">Category</th>
                   <td mat-cell *matCellDef="let e">
-                    @if (auth.isManager()) {
-                      <label class="cursor-pointer text-blue-500 text-xs">
-                        <mat-icon class="text-sm align-middle">upload</mat-icon>
-                        <input type="file" class="hidden" (change)="uploadBill(e.id, $event)">
-                      </label>
+                    <span class="bg-blue-100 text-blue-800 text-xs px-2 py-0.5 rounded-full font-medium">{{e.category}}</span>
+                  </td>
+                </ng-container>
+
+                <!-- Description -->
+                <ng-container matColumnDef="desc">
+                  <th mat-header-cell *matHeaderCellDef class="font-semibold">Description</th>
+                  <td mat-cell *matCellDef="let e">
+                    <div class="font-medium">{{e.description}}</div>
+                    @if (e.isPlayerClaim) {
+                      <span class="text-xs text-orange-600 font-medium">&#128100; Player Claim</span>
                     }
                   </td>
                 </ng-container>
+
+                <!-- Notes -->
+                <ng-container matColumnDef="notes">
+                  <th mat-header-cell *matHeaderCellDef class="font-semibold">Notes</th>
+                  <td mat-cell *matCellDef="let e" class="text-sm text-gray-500 max-w-xs">
+                    @if (e.notes) {
+                      <span [matTooltip]="e.notes" class="cursor-help">
+                        {{e.notes.length > 40 ? e.notes.slice(0,40) + '...' : e.notes}}
+                      </span>
+                    } @else { <span class="text-gray-300">—</span> }
+                  </td>
+                </ng-container>
+
+                <!-- Tournament -->
+                <ng-container matColumnDef="tournament">
+                  <th mat-header-cell *matHeaderCellDef class="font-semibold">Tournament</th>
+                  <td mat-cell *matCellDef="let e" class="text-sm">
+                    @if (e.tournamentName) {
+                      <span class="bg-purple-100 text-purple-800 text-xs px-2 py-0.5 rounded-full">{{e.tournamentName}}</span>
+                    } @else { <span class="text-gray-300">—</span> }
+                  </td>
+                </ng-container>
+
+                <!-- Amount -->
+                <ng-container matColumnDef="amount">
+                  <th mat-header-cell *matHeaderCellDef class="font-semibold text-right">Amount</th>
+                  <td mat-cell *matCellDef="let e" class="font-bold text-red-600 text-right whitespace-nowrap">
+                    &#8377;{{e.amount | number:'1.0-0'}}
+                  </td>
+                </ng-container>
+
+                <!-- Claim Status -->
+                <ng-container matColumnDef="claimStatus">
+                  <th mat-header-cell *matHeaderCellDef class="font-semibold">Status</th>
+                  <td mat-cell *matCellDef="let e">
+                    @if (e.isPlayerClaim) {
+                      @if (e.claimStatus === 'Pending') {
+                        <span class="bg-yellow-100 text-yellow-800 text-xs px-2 py-0.5 rounded-full font-medium">&#9200; Pending</span>
+                      } @else if (e.claimStatus === 'Approved') {
+                        <span class="bg-green-100 text-green-800 text-xs px-2 py-0.5 rounded-full font-medium">&#10003; Approved</span>
+                      } @else if (e.claimStatus === 'Rejected') {
+                        <span class="bg-red-100 text-red-800 text-xs px-2 py-0.5 rounded-full font-medium">&#10007; Rejected</span>
+                      }
+                      @if (e.claimNotes) {
+                        <div class="text-xs text-gray-500 mt-0.5" [matTooltip]="e.claimNotes">
+                          {{e.claimNotes.length > 25 ? e.claimNotes.slice(0,25) + '...' : e.claimNotes}}
+                        </div>
+                      }
+                    } @else {
+                      <span class="text-gray-300 text-xs">—</span>
+                    }
+                  </td>
+                </ng-container>
+
+                <!-- Added By -->
+                <ng-container matColumnDef="createdBy">
+                  <th mat-header-cell *matHeaderCellDef class="font-semibold">Added By</th>
+                  <td mat-cell *matCellDef="let e" class="text-xs text-gray-500">
+                    <div>{{e.createdByName || '—'}}</div>
+                    <div class="text-gray-400">{{e.createdAt | date:'dd MMM yy, h:mm a'}}</div>
+                  </td>
+                </ng-container>
+
+                <!-- Bill -->
+                <ng-container matColumnDef="bill">
+                  <th mat-header-cell *matHeaderCellDef class="font-semibold">Bills</th>
+                  <td mat-cell *matCellDef="let e">
+                    <div class="flex flex-col gap-0.5">
+                      <!-- Existing legacy single bill -->
+                      @if (e.billUrl && (!e.billUrls || e.billUrls.length === 0)) {
+                        <a [href]="e.billUrl" target="_blank" mat-icon-button matTooltip="View Bill">
+                          <mat-icon class="text-green-600" style="font-size:18px">receipt</mat-icon>
+                        </a>
+                      }
+                      <!-- Multiple bills -->
+                      @for (url of (e.billUrls || []); track url; let i = $index) {
+                        <a [href]="url" target="_blank" class="flex items-center gap-1 text-green-700 hover:underline text-xs"
+                          matTooltip="View Bill {{i+1}}">
+                          <mat-icon style="font-size:16px;width:16px;height:16px">receipt</mat-icon>
+                          Bill {{i+1}}
+                        </a>
+                      }
+                      <!-- Upload button for managers and players -->
+                      @if (auth.isManager() || auth.isPlayer()) {
+                        <label class="cursor-pointer text-blue-500 flex items-center gap-0.5 text-xs mt-0.5"
+                          matTooltip="Upload Bill(s)">
+                          <mat-icon style="font-size:16px;width:16px;height:16px">upload</mat-icon>
+                          <span>Add</span>
+                          <input type="file" class="hidden" multiple (change)="uploadBills(e.id, $event)">
+                        </label>
+                      }
+                    </div>
+                  </td>
+                </ng-container>
+
+                <!-- Actions -->
+                <ng-container matColumnDef="actions">
+                  <th mat-header-cell *matHeaderCellDef></th>
+                  <td mat-cell *matCellDef="let e">
+                    <div class="flex gap-1">
+                      @if (auth.isManager() && !e.isPlayerClaim) {
+                        <button mat-icon-button color="accent" (click)="editExpense(e)" matTooltip="Edit">
+                          <mat-icon>edit</mat-icon>
+                        </button>
+                      }
+                      @if (auth.isManager() && e.isPlayerClaim && e.claimStatus === 'Pending') {
+                        <button mat-icon-button (click)="approveClaim(e.id)" matTooltip="Approve Claim"
+                          style="color:#16a34a">
+                          <mat-icon>check_circle</mat-icon>
+                        </button>
+                        <button mat-icon-button color="warn" (click)="rejectClaim(e.id)" matTooltip="Reject Claim">
+                          <mat-icon>cancel</mat-icon>
+                        </button>
+                      }
+                      @if (auth.isManager() && e.isPlayerClaim && e.claimStatus !== 'Pending') {
+                        <button mat-icon-button (click)="resetClaim(e.id)" matTooltip="Reset to Pending" style="color:#ca8a04">
+                          <mat-icon>restart_alt</mat-icon>
+                        </button>
+                      }
+                    </div>
+                  </td>
+                </ng-container>
+
                 <tr mat-header-row *matHeaderRowDef="cols"></tr>
-                <tr mat-row *matRowDef="let r; columns: cols" class="hover:bg-gray-50"></tr>
+                <tr mat-row *matRowDef="let r; columns: cols"
+                  [class.bg-yellow-50]="r.isPlayerClaim && r.claimStatus === 'Pending'"
+                  [class.bg-green-50]="r.isPlayerClaim && r.claimStatus === 'Approved'"
+                  [class.bg-red-50]="r.isPlayerClaim && r.claimStatus === 'Rejected'"
+                  class="hover:opacity-90 transition-colors"></tr>
               </table>
             </div>
-            <div class="p-4 text-right font-bold text-gray-800 border-t">
-              Total: ₹{{total | number:'1.0-0'}}
+
+            <!-- Summary Bar -->
+            <div class="flex justify-between items-center px-4 py-3 bg-gray-50 border-t rounded-b font-semibold text-gray-800">
+              <span class="text-sm text-gray-500">{{tableData.length}} record(s)</span>
+              <span class="text-lg">Total: <span class="text-red-600">&#8377;{{tableTotal | number:'1.0-0'}}</span></span>
             </div>
           }
         </mat-card-content>
       </mat-card>
     </div>
+
+    <!-- Reject Claim Dialog (inline) -->
+    @if (showRejectPanel) {
+      <div class="fixed inset-0 bg-black/40 flex items-center justify-center z-50" (click)="showRejectPanel=false">
+        <mat-card class="p-6 w-96 max-w-full" (click)="$event.stopPropagation()">
+          <h3 class="font-bold text-lg mb-3 text-red-700">Reject Claim</h3>
+          <mat-form-field appearance="outline" class="w-full">
+            <mat-label>Reason for rejection</mat-label>
+            <textarea matInput [(ngModel)]="rejectNote" rows="3"></textarea>
+          </mat-form-field>
+          <div class="flex gap-2 mt-2 justify-end">
+            <button mat-stroked-button (click)="showRejectPanel=false">Cancel</button>
+            <button mat-flat-button color="warn" (click)="confirmReject()">Reject</button>
+          </div>
+        </mat-card>
+      </div>
+    }
   `
 })
 export class ExpensesComponent implements OnInit {
   expenses: Expense[] = [];
-  loading = true; showForm = false;
-  cols = ['date','category','desc','amount','bill'];
+  loading = true;
+  showForm = false;
+  showClaimForm = false;
+  showRejectPanel = false;
+  editingId: number | null = null;
+  rejectingId: number | null = null;
+  rejectNote = '';
+  activeTab: 'all' | 'claims' = 'all';
+  selectedTournament = 'all';
+  tournaments: Tournament[] = [];
+
   categories = ['CourtRent','Travel','Food','Hotel','Jersey','Basketballs','Referee','Medical','Miscellaneous'];
 
+  get cols(): string[] {
+    return ['date','category','desc','notes','tournament','amount','claimStatus','createdBy','bill','actions'];
+  }
+
+  get claimsOnly(): Expense[] {
+    return this.expenses.filter(e => e.isPlayerClaim);
+  }
+
+  get tableData(): Expense[] {
+    let rows = this.activeTab === 'claims' ? this.claimsOnly : this.expenses;
+    if (this.selectedTournament !== 'all') {
+      rows = rows.filter(e => this.tournamentKey(e) === this.selectedTournament);
+    }
+    return rows;
+  }
+
+  tournamentKey(e: Expense): string {
+    return e.tournamentId != null ? String(e.tournamentId) : 'none';
+  }
+
+  get grandTotal(): number {
+    return this.expenses.reduce((s, e) => s + e.amount, 0);
+  }
+
+  get tournamentTotals(): { key: string; name: string; total: number; count: number }[] {
+    const map = new Map<string, { key: string; name: string; total: number; count: number }>();
+    for (const e of this.expenses) {
+      const key = this.tournamentKey(e);
+      const g = map.get(key) ?? { key, name: e.tournamentName ?? 'No tournament', total: 0, count: 0 };
+      g.total += e.amount;
+      g.count++;
+      map.set(key, g);
+    }
+    return [...map.values()];
+  }
+
+  get pendingClaimsCount(): number {
+    return this.expenses.filter(e => e.isPlayerClaim && e.claimStatus === 'Pending').length;
+  }
+
+  get tableTotal(): number {
+    return this.tableData.reduce((s, e) => s + e.amount, 0);
+  }
+
   form!: ReturnType<FormBuilder['group']>;
+  claimForm!: ReturnType<FormBuilder['group']>;
 
-  get total() { return this.expenses.reduce((s, e) => s + e.amount, 0); }
-
-  constructor(private api: ApiService, public auth: AuthService, private fb: FormBuilder, private snack: MatSnackBar, private cdr: ChangeDetectorRef) {
+  constructor(
+    private api: ApiService,
+    public auth: AuthService,
+    private fb: FormBuilder,
+    private snack: MatSnackBar,
+    private cdr: ChangeDetectorRef
+  ) {
     this.form = this.fb.group({
-      description: ['', Validators.required], category: ['Miscellaneous'],
-      amount: [null as number | null, Validators.required], date: [new Date().toISOString().split('T')[0], Validators.required], notes: ['']
+      description: ['', Validators.required],
+      tournamentId: [null as number | null],
+      category: ['Miscellaneous'],
+      amount: [null as number | null, Validators.required],
+      date: [new Date().toISOString().split('T')[0], Validators.required],
+      notes: ['']
+    });
+    this.claimForm = this.fb.group({
+      description: ['', Validators.required],
+      tournamentId: [null as number | null],
+      category: ['Miscellaneous'],
+      amount: [null as number | null, [Validators.required, Validators.min(1)]],
+      date: [new Date().toISOString().split('T')[0], Validators.required],
+      notes: ['']
     });
   }
 
-  ngOnInit() { this.load(); }
-  load() { this.loading = true; this.api.getExpenses().subscribe({ next: e => { this.expenses = e; this.loading = false; this.cdr.detectChanges(); }, error: () => { this.loading = false; this.cdr.detectChanges(); } }); }
+  ngOnInit() {
+    this.load();
+    this.api.getTournaments().subscribe({
+      next: t => {
+        // newest first so the latest tournament is the easiest to pick
+        this.tournaments = [...t].sort((a, b) => b.startDate.localeCompare(a.startDate));
+        this.cdr.detectChanges();
+      }
+    });
+  }
 
-  submit() { this.api.createExpense(this.form.value).subscribe({ next: () => { this.snack.open('Expense added!', '', {duration: 2000}); this.showForm = false; this.load(); }, error: () => this.snack.open('Error', 'Close', {duration: 3000}) }); }
+  load() {
+    this.loading = true;
+    this.api.getExpenses().subscribe({
+      next: e => { this.expenses = e; this.loading = false; this.cdr.detectChanges(); },
+      error: () => { this.loading = false; this.cdr.detectChanges(); }
+    });
+  }
 
-  uploadBill(id: number, event: Event) {
-    const file = (event.target as HTMLInputElement).files?.[0]; if (!file) return;
-    this.api.uploadBill(id, file).subscribe(() => this.snack.open('Bill uploaded!', '', {duration: 2000}));
+  openAddForm() {
+    this.editingId = null;
+    // default to the tournament currently being viewed (or the latest one)
+    const sel = Number(this.selectedTournament);
+    const defaultTournament = !isNaN(sel) && this.selectedTournament !== 'all' ? sel : (this.tournaments[0]?.id ?? null);
+    this.form.reset({ category: 'Miscellaneous', tournamentId: defaultTournament, date: new Date().toISOString().split('T')[0] });
+    this.showForm = true;
+    this.showClaimForm = false;
+  }
+
+  openClaimForm() {
+    this.claimForm.reset({ category: 'Miscellaneous', date: new Date().toISOString().split('T')[0] });
+    this.showClaimForm = true;
+    this.showForm = false;
+  }
+
+  editExpense(e: Expense) {
+    this.editingId = e.id;
+    this.form.setValue({
+      description: e.description,
+      tournamentId: e.tournamentId ?? null,
+      category: e.category,
+      amount: e.amount,
+      date: e.date.slice(0, 10),
+      notes: e.notes ?? ''
+    });
+    this.showForm = true;
+    this.showClaimForm = false;
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  cancelForm() {
+    this.showForm = false;
+    this.editingId = null;
+  }
+
+  cancelClaimForm() {
+    this.showClaimForm = false;
+    this.claimForm.reset({ category: 'Miscellaneous', date: new Date().toISOString().split('T')[0] });
+  }
+
+  submit() {
+    if (this.editingId) {
+      this.api.updateExpense(this.editingId, this.form.value).subscribe({
+        next: () => { this.snack.open('Expense updated!', '', {duration: 2000}); this.cancelForm(); this.load(); },
+        error: () => this.snack.open('Error updating expense', 'Close', {duration: 3000})
+      });
+    } else {
+      this.api.createExpense(this.form.value).subscribe({
+        next: () => { this.snack.open('Expense added!', '', {duration: 2000}); this.cancelForm(); this.load(); },
+        error: () => this.snack.open('Error', 'Close', {duration: 3000})
+      });
+    }
+  }
+
+  submitClaim() {
+    this.api.claimExpense(this.claimForm.value).subscribe({
+      next: () => {
+        this.snack.open('Claim submitted! The manager will review it.', '', {duration: 3000});
+        this.cancelClaimForm();
+        this.load();
+      },
+      error: () => this.snack.open('Error submitting claim', 'Close', {duration: 3000})
+    });
+  }
+
+  approveClaim(id: number) {
+    this.api.updateClaimStatus(id, { status: 'Approved', claimNotes: '' }).subscribe({
+      next: () => { this.snack.open('Claim approved!', '', {duration: 2000}); this.load(); },
+      error: () => this.snack.open('Error approving claim', 'Close', {duration: 3000})
+    });
+  }
+
+  rejectClaim(id: number) {
+    this.rejectingId = id;
+    this.rejectNote = '';
+    this.showRejectPanel = true;
+  }
+
+  confirmReject() {
+    if (!this.rejectingId) return;
+    this.api.updateClaimStatus(this.rejectingId, { status: 'Rejected', claimNotes: this.rejectNote }).subscribe({
+      next: () => {
+        this.snack.open('Claim rejected.', '', {duration: 2000});
+        this.showRejectPanel = false;
+        this.rejectingId = null;
+        this.load();
+      },
+      error: () => this.snack.open('Error rejecting claim', 'Close', {duration: 3000})
+    });
+  }
+
+  resetClaim(id: number) {
+    this.api.updateClaimStatus(id, { status: 'Pending', claimNotes: '' }).subscribe({
+      next: () => { this.snack.open('Claim reset to Pending.', '', {duration: 2000}); this.load(); },
+      error: () => this.snack.open('Error', 'Close', {duration: 3000})
+    });
+  }
+
+  uploadBills(id: number, event: Event) {
+    const files = (event.target as HTMLInputElement).files;
+    if (!files || files.length === 0) return;
+    const uploads = Array.from(files).map(file => this.api.uploadBill(id, file));
+    let completed = 0;
+    uploads.forEach(obs => obs.subscribe({
+      next: () => {
+        completed++;
+        if (completed === uploads.length) {
+          this.snack.open(`${uploads.length} bill(s) uploaded!`, '', { duration: 2000 });
+          this.load();
+        }
+      },
+      error: () => this.snack.open('Error uploading bill', 'Close', { duration: 3000 })
+    }));
   }
 }

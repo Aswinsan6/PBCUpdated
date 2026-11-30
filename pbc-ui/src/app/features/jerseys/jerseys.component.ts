@@ -29,6 +29,60 @@ import { Jersey } from '../../models/models';
         }
       </div>
 
+      <!-- PBC Jersey Showcase Banner -->
+      <mat-card class="overflow-hidden" style="background:linear-gradient(135deg,#0f0000 0%,#3a0000 35%,#6b0000 60%,#3a0000 80%,#0f0000 100%)">
+        <mat-card-content class="p-0">
+          <div style="display:flex;align-items:stretch;flex-wrap:wrap;min-height:260px">
+
+            <!-- Jersey image — big and centered -->
+            <div style="padding:20px 24px;display:flex;justify-content:center;align-items:center;background:rgba(0,0,0,0.2)">
+              <img src="assets/images/jerseypbc.jpeg" alt="PBC Jersey"
+                   style="height:220px;filter:drop-shadow(0 8px 24px rgba(0,0,0,0.8)) drop-shadow(0 2px 8px rgba(200,40,26,0.5))">
+            </div>
+
+            <!-- Centre info -->
+            <div style="flex:1;padding:24px 20px;color:white;min-width:220px;display:flex;flex-direction:column;justify-content:center">
+              <!-- Logo + title row -->
+              <div style="display:flex;align-items:center;gap:14px;margin-bottom:14px">
+                <img src="assets/images/Logopbc.jpeg" alt="PBC"
+                     style="width:52px;height:52px;filter:drop-shadow(0 2px 6px rgba(0,0,0,0.6))">
+                <div>
+                  <div style="font-size:22px;font-weight:900;letter-spacing:3px;color:white;font-family:Impact,sans-serif">POLLACHI</div>
+                  <div style="font-size:10px;font-weight:700;letter-spacing:4px;color:#f0c040;margin-top:2px">BASKETBALL CLUB</div>
+                  <div style="font-size:11px;color:#fca5a5;font-style:italic;margin-top:3px">Play &bull; Unite &bull; Rise</div>
+                </div>
+              </div>
+
+              <!-- Feature tags -->
+              <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px">
+                @for (tag of features; track tag) {
+                  <span style="background:rgba(255,255,255,0.12);color:#fde8e8;padding:5px 12px;border-radius:20px;font-size:11px;font-weight:600;border:1px solid rgba(255,255,255,0.15)">
+                    {{tag}}
+                  </span>
+                }
+              </div>
+
+              <!-- Slogan -->
+              <div style="font-family:Impact,sans-serif;font-size:13px;letter-spacing:2px;color:rgba(255,255,255,0.4)">
+                PREMIUM QUALITY &nbsp;|&nbsp; DURABLE &nbsp;|&nbsp; LIGHTWEIGHT
+              </div>
+            </div>
+
+            <!-- Color options column -->
+            <div style="padding:24px 20px;display:flex;flex-direction:column;justify-content:center;gap:8px;min-width:140px;border-left:1px solid rgba(255,255,255,0.08)">
+              <div style="font-size:10px;color:#f0c040;font-weight:700;letter-spacing:3px;margin-bottom:8px">COLOR OPTIONS</div>
+              @for (c of colors; track c.name) {
+                <div style="display:flex;align-items:center;gap:10px">
+                  <div [style]="'width:22px;height:22px;border-radius:50%;background:'+c.hex+';border:2px solid rgba(255,255,255,0.25);box-shadow:0 2px 6px rgba(0,0,0,0.5)'"></div>
+                  <span style="font-size:12px;color:#e5e7eb;font-weight:500">{{c.name}}</span>
+                </div>
+              }
+            </div>
+
+          </div>
+        </mat-card-content>
+      </mat-card>
+
       @if (showForm && auth.isAdmin()) {
         <mat-card class="p-4">
           <form [formGroup]="form" (ngSubmit)="submit()" class="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -62,6 +116,16 @@ import { Jersey } from '../../models/models';
 export class JerseysComponent implements OnInit {
   jerseys: Jersey[] = [];
   loading = true; showForm = false;
+
+  colors = [
+    { name: 'Deep Red',   hex: '#8b0000' },
+    { name: 'Coral Red',  hex: '#cc3300' },
+    { name: 'Maroon',     hex: '#5c0020' },
+    { name: 'Navy Blue',  hex: '#0a1628' },
+    { name: 'White',      hex: '#f5f5f5' },
+  ];
+
+  features = ['Premium V-Neck', 'Moisture Wicking', 'Lightweight', 'Durable', 'Breathable'];
 
   form!: ReturnType<FormBuilder['group']>;
 
