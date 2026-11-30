@@ -7,7 +7,7 @@ namespace PBCApp.Data.Migrations
 {
     /// <summary>
     /// One-time data migration: every expense that is not yet tied to a tournament is
-    /// assigned to the latest tournament (preferring one named "Wings").
+    /// assigned to the latest tournament (preferring one named "Freedom Trophy").
     /// No schema change, so the model snapshot is unchanged.
     /// </summary>
     [DbContext(typeof(ApplicationDbContext))]
@@ -21,7 +21,7 @@ namespace PBCApp.Data.Migrations
                 migrationBuilder.Sql("""
                     UPDATE "Expenses"
                     SET "TournamentId" = COALESCE(
-                        (SELECT "Id" FROM "Tournaments" WHERE "Name" ILIKE '%wings%' ORDER BY "StartDate" DESC, "Id" DESC LIMIT 1),
+                        (SELECT "Id" FROM "Tournaments" WHERE "Name" ILIKE '%freedom trophy%' ORDER BY "StartDate" DESC, "Id" DESC LIMIT 1),
                         (SELECT "Id" FROM "Tournaments" ORDER BY "StartDate" DESC, "Id" DESC LIMIT 1))
                     WHERE "TournamentId" IS NULL;
                     """);
@@ -31,7 +31,7 @@ namespace PBCApp.Data.Migrations
                 migrationBuilder.Sql("""
                     UPDATE [Expenses]
                     SET [TournamentId] = COALESCE(
-                        (SELECT TOP 1 [Id] FROM [Tournaments] WHERE [Name] LIKE '%wings%' ORDER BY [StartDate] DESC, [Id] DESC),
+                        (SELECT TOP 1 [Id] FROM [Tournaments] WHERE [Name] LIKE '%freedom trophy%' ORDER BY [StartDate] DESC, [Id] DESC),
                         (SELECT TOP 1 [Id] FROM [Tournaments] ORDER BY [StartDate] DESC, [Id] DESC))
                     WHERE [TournamentId] IS NULL;
                     """);

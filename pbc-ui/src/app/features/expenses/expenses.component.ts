@@ -98,7 +98,6 @@ import { Expense, Tournament } from '../../models/models';
             <mat-form-field appearance="outline">
               <mat-label>Tournament</mat-label>
               <mat-select formControlName="tournamentId">
-                <mat-option [value]="null">— None —</mat-option>
                 @for (t of tournaments; track t.id) { <mat-option [value]="t.id">{{t.name}}</mat-option> }
               </mat-select>
             </mat-form-field>
@@ -145,7 +144,6 @@ import { Expense, Tournament } from '../../models/models';
             <mat-form-field appearance="outline">
               <mat-label>Tournament</mat-label>
               <mat-select formControlName="tournamentId">
-                <mat-option [value]="null">— None —</mat-option>
                 @for (t of tournaments; track t.id) { <mat-option [value]="t.id">{{t.name}}</mat-option> }
               </mat-select>
             </mat-form-field>
@@ -521,7 +519,7 @@ export class ExpensesComponent implements OnInit {
     });
     this.form = this.fb.group({
       description: ['', Validators.required],
-      tournamentId: [null as number | null],
+      tournamentId: [null as number | null, Validators.required],
       category: ['Miscellaneous'],
       amount: [null as number | null, Validators.required],
       date: [new Date().toISOString().split('T')[0], Validators.required],
@@ -529,7 +527,7 @@ export class ExpensesComponent implements OnInit {
     });
     this.claimForm = this.fb.group({
       description: ['', Validators.required],
-      tournamentId: [null as number | null],
+      tournamentId: [null as number | null, Validators.required],
       category: ['Miscellaneous'],
       amount: [null as number | null, [Validators.required, Validators.min(1)]],
       date: [new Date().toISOString().split('T')[0], Validators.required],
